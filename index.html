@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Perfumería Elite</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<style>
+body {
+  background: linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+  color:white;
+}
+
+.navbar {
+  background: rgba(0,0,0,0.5);
+  backdrop-filter: blur(10px);
+}
+
+.card {
+  border-radius: 15px;
+  background: rgba(255,255,255,0.08);
+  border:none;
+  transition:0.3s;
+}
+
+.card:hover {
+  transform: scale(1.03);
+}
+
+.btn { border-radius: 10px; }
+
+.stock-out { color:red; font-weight:bold; }
+.stock-low { color:orange; }
+
+.carrito-box {
+  background: rgba(255,255,255,0.08);
+  border-radius: 15px;
+  padding: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<nav class="navbar p-3">
+  <h3>💎 Perfumería Elite</h3>
+</nav>
+
+<div class="container mt-4">
+
+<!-- BUSCADOR -->
+<input id="buscar" class="form-control mb-3" placeholder="🔍 Buscar perfume..." onkeyup="buscar()">
+
+<!-- FILTRO -->
+<select id="filtro" class="form-control mb-4" onchange="filtrar()">
+  <option value="">Todas las categorías</option>
+</select>
+
+<!-- PRODUCTOS -->
+<div class="row" id="productos"></div>
+
+<hr>
+
+<!-- CARRITO -->
+<div class="carrito-box">
+<h3>🛒 Carrito</h3>
+<ul id="carrito" class="list-group mb-2"></ul>
+
+<h4>Total: $<span id="total">0</span></h4>
+
+<button class="btn btn-success w-100 mt-2" onclick="pagar()">Pagar por WhatsApp</button>
+</div>
+
+</div>
+
+<script>
+let productos=[];
+let carrito=[];
+
+// ================= CARGAR =================
+function cargar(){
+ fetch("http://127.0.0.1:3000/productos")
+ .then(r=>r.json())
+ .then(data=>{
+  productos=data;
+  mostrar(data);
+  cargarCategorias();
+ });
+}
+
+// ================= MOSTRAR =================
+function mostrar(lista){
+ let cont=document.getElementById("productos");
+ cont.innerHTML="";
+
+ lista.forEach(p=>{
+
+  let estado="",btn="";
+
+  if(p.stock==0){
+    estado="<p class='stock-out'>AGOTADO ❌</p>";
+    btn="<button class='btn btn-secondary w-100' disabled>Sin stock</button>";
+  } 
+  else if(p.stock<=3){
+    estado=`<p class='stock-low'>⚠️ Últimas ${p.stock}</p>`;
+    btn=`<button class='btn btn-primary w-100' onclick="agregar('${p._id}')">Agregar</button>`;
+  } 
+  else {
+    estado=`<p>Stock: ${p.stock}</p>`;
+    btn=`<button class='btn btn-primary w-100' onclick="agregar('${p._id}')">Agregar</button>`;
+  }
+
+  cont.innerHTML+=`
+  <div class="col-md-4 mb-4">
+    <div class="card p-3 text-center">
+      <img src="${p.imagen || 'https://via.placeholder.com/300'}" class="img-fluid mb-2">
+      <h5>${p.nombre}</h5>
+      <p>${p.descripcion || ""}</p>
+      <p><b>$${p.precio}</b></p>
+      <p><i>${p.categoria}</i></p>
+      ${estado}
+      ${btn}
+    </div>
+  </div>
+  `;
+ });
+}
+
+// ================= BUSCAR =================
+function buscar(){
+ let t=document.getElementById("buscar").value.toLowerCase();
+ mostrar(productos.filter(p=>p.nombre.toLowerCase().includes(t)));
+}
+
+// ================= CATEGORIAS =================
+function cargarCategorias(){
+ let filtro=document.getElementById("filtro");
+ let categorias=[...new Set(productos.map(p=>p.categoria))];
+
+ filtro.innerHTML='<option value="">Todas las categorías</option>';
+
+ categorias.forEach(c=>{
+  filtro.innerHTML+=`<option>${c}</option>`;
+ });
+}
+
+function filtrar(){
+ let c=document.getElementById("filtro").value;
+ if(!c) return mostrar(productos);
+ mostrar(productos.filter(p=>p.categoria==c));
+}
+
+// ================= CARRITO =================
+function agregar(id){
+ let p=productos.find(x=>x._id==id);
+ let e=carrito.find(x=>x._id==id);
+
+ if(e){
+  if(e.cantidad<p.stock) e.cantidad++;
+  else return alert("No hay más stock");
+ } else carrito.push({...p,cantidad:1});
+
+ actualizar();
+}
+
+function disminuir(id){
+ let item=carrito.find(p=>p._id==id);
+ item.cantidad--;
+
+ if(item.cantidad<=0) eliminar(id);
+ else actualizar();
+}
+
+function eliminar(id){
+ carrito=carrito.filter(p=>p._id!=id);
+ actualizar();
+}
+
+// ================= ACTUALIZAR =================
+function actualizar(){
+ let lista=document.getElementById("carrito");
+ lista.innerHTML="";
+ let total=0;
+
+ carrito.forEach(p=>{
+  total+=p.precio*p.cantidad;
+
+  lista.innerHTML+=`
+  <li class="list-group-item d-flex justify-content-between align-items-center">
+    <div>
+      <b>${p.nombre}</b><br>x${p.cantidad}
+    </div>
+    <div>
+      <button class="btn btn-warning btn-sm" onclick="disminuir('${p._id}')">➖</button>
+      <button class="btn btn-success btn-sm" onclick="agregar('${p._id}')">➕</button>
+      <button class="btn btn-danger btn-sm" onclick="eliminar('${p._id}')">❌</button>
+    </div>
+  </li>
+  `;
+ });
+
+ document.getElementById("total").innerText=total;
+}
+
+// ================= PAGAR =================
+function pagar(){
+
+ if(carrito.length==0) return alert("Carrito vacío");
+
+ carrito.forEach(p=>{
+  fetch("http://127.0.0.1:3000/ventas",{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({
+      producto:p._id,
+      cantidad:p.cantidad,
+      total:p.precio*p.cantidad,
+      metodo:"Nequi"
+    })
+  });
+ });
+
+ let texto="Pedido:%0A";
+ carrito.forEach(p=>{
+  texto+=`${p.nombre} x${p.cantidad}%0A`;
+ });
+
+ window.open("https://wa.me/573172180862?text="+texto);
+
+ alert("Pedido enviado ✅");
+
+ carrito=[];
+ actualizar();
+ cargar();
+}
+
+// ================= START =================
+cargar();
+</script>
+
+</body>
+</html>
